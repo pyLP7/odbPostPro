@@ -1,0 +1,11 @@
+{
+  "title": "Abaqus viewer tutorial",
+  "odb": "viewer_tutorial.odb",
+  "output_dir": "results_tutorial",
+  "views": ["Front"],
+  "plots": [
+    {"name": "Displacement", "variable": "U", "invariant": "magnitude"},
+    {"name": "Mises", "variable": "S", "invariant": "mises"}
+  ],
+  "deformation_scale": 1
+}

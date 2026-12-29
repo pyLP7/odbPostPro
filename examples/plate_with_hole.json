@@ -1,0 +1,24 @@
+{
+  "title": "Plate with a central hole",
+  "odb": "plate_with_hole.odb",
+  "output_dir": "results_plate",
+  "steps": "all",
+  "frames": "last",
+  "views": [
+    "Front",
+    {"name": "Oblique", "direction": [1, -1.4, 1.2], "up": [0, 0, 1]}
+  ],
+  "regions": [
+    "all",
+    {"name": "Hole ring", "type": "set", "items": ["PLATE-1.HOLE_RING"]}
+  ],
+  "plots": [
+    {"name": "Displacement", "variable": "U", "invariant": "magnitude"},
+    {"name": "Mises", "variable": "S", "invariant": "mises", "min": 0, "max": 350},
+    {"name": "Mises section", "variable": "S", "invariant": "mises", "min": 0, "max": 350,
+     "cut": {"axis": "Y", "position": 0}},
+    {"name": "Mises above 200", "variable": "S", "invariant": "mises", "isosurface": 200}
+  ],
+  "image_size": [1600, 1000],
+  "deformation_scale": "auto"
+}

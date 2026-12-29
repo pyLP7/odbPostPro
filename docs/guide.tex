@@ -1,0 +1,296 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{geometry}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tikz}
+\usepackage{float}
+\usepackage[colorlinks=true, urlcolor=blue!60!black, linkcolor=black]{hyperref}
+\usetikzlibrary{arrows.meta, positioning}
+\geometry{margin=2.2cm}
+\graphicspath{{figures/}}
+
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    commentstyle=\color{green!45!black},
+    stringstyle=\color{red!65!black},
+    backgroundcolor=\color{gray!10},
+    showstringspaces=false,
+    columns=fullflexible,
+    keepspaces=true,
+    breaklines=true,
+    frame=single,
+    rulecolor=\color{gray!40},
+    aboveskip=10pt
+}
+\newcommand{\tool}{\texttt{odbPostPro}}
+\newcommand{\demo}{CalculiX demo, not Abaqus output.}
+
+\title{odbPostPro: Automated Post-processing of Abaqus Output Databases}
+\author{pyLP7 \\ \small\url{https://github.com/pyLP7/odbPostPro}}
+\date{Version 0.1}
+
+\begin{document}
+\maketitle
+
+\section{Motivation}
+
+An analysis is rarely run once. Every design change produces a new output database (\texttt{.odb}),
+and every time someone sets the same views, isolates the same parts, fixes the same contour limits
+and saves the same pictures. The work is slow, and small differences between two sets of pictures
+make them hard to compare.
+
+\tool{} moves those choices into a small text file. The same file applied to the next \texttt{.odb}
+gives the same views, limits and file names. The tool:
+
+\begin{itemize}
+    \item saves contour images for the chosen steps, frames, regions and views;
+    \item finds the minimum and maximum of each quantity, with their location;
+    \item collects everything in an HTML report and a CSV table.
+\end{itemize}
+
+\paragraph{Status.} Version 0.1 has not yet been confirmed on a real Abaqus installation. Its tests
+run against a stand-in for the Abaqus programming interface, and the viewer calls are checked
+against the published signatures. Reports from users are welcome on GitHub.
+
+\section{Tool Description}
+
+The settings live in a JSON file. The code is split so that only one module needs the viewer:
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Module} & \textbf{Task} \\
+\midrule
+\texttt{config.py} & Reads the JSON file and explains any mistake in it \\
+\texttt{model.py}  & Reads steps, regions and extreme values from the \texttt{.odb} \\
+\texttt{viewer.py} & Controls the viewport and saves the images \\
+\texttt{report.py} & Writes the HTML, CSV and JSON files \\
+\texttt{runner.py} & Loops over the selection and connects the other modules \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The target is Abaqus 2022 or later. The code runs on Python 2.7, used up to Abaqus 2023, and on
+Python 3, used from Abaqus 2024. It needs no additional packages.
+
+\subsection*{Finding an output database}
+
+There are three ways to try the tool without a model of your own:
+
+\begin{itemize}
+    \item \textbf{The example in the repository.} A script writes the input file of a plate with a
+          hole, which you then solve. The examples below use it.
+    \item \textbf{The Abaqus tutorial.} The command \texttt{abaqus fetch job=viewer\_tutorial}
+          extracts a database that comes with Abaqus. Use it with
+          \texttt{examples/viewer\_tutorial.json}, and do not redistribute it.
+    \item \textbf{Public data.} The authors of ODBPlotter share
+          \href{https://data.mendeley.com/datasets/g9m574ybt8/2}{example databases on Mendeley
+          Data} under the MIT licence.
+\end{itemize}
+
+\section{Example Application}
+
+The figures in this section were made by \tool{} without Abaqus. The plate was solved with
+CalculiX, an open-source solver, and drawn with PyVista. Abaqus/Viewer uses other colours, fonts and
+legends, but the selection of steps, regions and views is the same.
+
+\subsection*{Example 1: Plate with a central hole}
+
+The plate measures $200 \times 100 \times 10$~mm and the hole has a radius of 10~mm. The first step
+applies a tension of 100~MPa. The second step adds a bending stress of $\pm 50$~MPa at the outer
+faces. Create and solve the model:
+
+\begin{lstlisting}[language=bash, caption={Creating the output database}]
+cd examples
+python make_plate.py
+abaqus job=plate_with_hole interactive
+\end{lstlisting}
+
+Then ask the tool which names the database contains:
+
+\begin{lstlisting}[language=bash, caption={Listing steps, instances, sets, sections and fields}]
+abaqus python ../run_odbpostpro.py plate_with_hole.odb --list
+\end{lstlisting}
+
+A first configuration needs only a few lines:
+
+\begin{lstlisting}[caption={Minimal configuration}]
+{
+  "odb": "plate_with_hole.odb",
+  "output_dir": "results_plate",
+  "views": ["Front"],
+  "plots": [
+    {"name": "Displacement", "variable": "U", "invariant": "magnitude"},
+    {"name": "Mises", "variable": "S", "invariant": "mises", "min": 0, "max": 350}
+  ]
+}
+\end{lstlisting}
+
+Save it as \texttt{first.json} and run it. The two dashes separate the options of Abaqus from those
+of the tool:
+
+\begin{lstlisting}[language=bash, caption={Images, numbers and report}]
+abaqus viewer noGUI=../run_odbpostpro.py -- first.json
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.72\textwidth]{displacement.png}
+    \caption{Displacement magnitude in the tension step, deformation enlarged. \demo}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.72\textwidth]{mises_front.png}
+    \caption{Von Mises stress in the tension step, with fixed limits. \demo}
+\end{figure}
+
+\paragraph{Does the result make sense?} For a hole that takes one fifth of the width, handbooks give
+a stress concentration factor of about 3.14 on the full section, so about 314~MPa at the edge
+of the hole. The demo reports 304~MPa at the nearest integration point, which lies slightly inside
+the material.
+
+\subsection*{Example 2: Regions, cuts and isosurfaces}
+
+The file \texttt{examples/plate\_with\_hole.json} adds three things to the first example.
+
+\textbf{A region} limits both the image and the search for the extreme values:
+
+\begin{lstlisting}[caption={One element set as a region}]
+"regions": ["all", {"name": "Hole ring", "type": "set", "items": ["PLATE-1.HOLE_RING"]}]
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.72\textwidth]{mises_ring.png}
+    \caption{Von Mises stress in the elements around the hole. \demo}
+\end{figure}
+
+\textbf{A view cut} shows the inside of the model. The position is measured from the origin along the
+chosen axis:
+
+\begin{lstlisting}[caption={Plane cut}]
+{"name": "Mises section", "variable": "S", "invariant": "mises", "min": 0, "max": 350,
+ "cut": {"axis": "Y", "position": 0}}
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.72\textwidth]{mises_cut.png}
+    \caption{Tension and bending, cut at $Y = 0$. \demo}
+\end{figure}
+
+\textbf{An isosurface} leaves only the material above a threshold, which shows at a glance where the
+critical volume is:
+
+\begin{lstlisting}[caption={Material above 200 MPa}]
+{"name": "Mises above 200", "variable": "S", "invariant": "mises", "isosurface": 200}
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.72\textwidth]{mises_iso.png}
+    \caption{Tension and bending, material above 200~MPa. \demo}
+\end{figure}
+
+\subsection*{The report}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{report.png}
+    \caption{Top of the HTML report. \demo}
+\end{figure}
+
+Two points matter when you read the numbers:
+
+\begin{itemize}
+    \item The table lists the values stored in the database. For stresses these are normally the
+          integration points. A contour plot extrapolates them to the nodes and averages them, so
+          its legend can show a different maximum.
+    \item A cut or an isosurface changes the image only. The numbers cover the whole region.
+\end{itemize}
+
+\section{Conclusion and Further Work}
+
+\tool{} replaces a repeated manual task with one file that can be reviewed, shared and stored next
+to the model. Useful next steps are:
+
+\begin{itemize}
+    \item confirming the images on several Abaqus releases;
+    \item comparing two databases in one report;
+    \item adding history output, such as reaction forces over time;
+    \item checking the results against allowable values.
+\end{itemize}
+
+\appendix
+\section*{Appendix A - Configuration Table}
+
+\begin{longtable}{@{}>{\ttfamily}p{3.9cm}p{11.8cm}@{}}
+\toprule
+\textrm{\textbf{Key}} & \textbf{Description} \\
+\midrule
+\endhead
+odb & Path of the output database (required) \\
+title & Title of the report \\
+output\_dir & Folder for the results \\
+steps & \texttt{"all"} or a list of step names \\
+frames & \texttt{"last"}, \texttt{"all"} or a list of indices; $-1$ is the last frame \\
+views & Standard views (\texttt{Front}, \texttt{Back}, \texttt{Top}, \texttt{Bottom},
+        \texttt{Left}, \texttt{Right}, \texttt{Iso}) or objects with \texttt{name},
+        \texttt{direction}, \texttt{up} and \texttt{zoom} \\
+regions & \texttt{"all"} or objects with \texttt{name}, \texttt{type} (\texttt{instance},
+          \texttt{set}, \texttt{section}) and \texttt{items} \\
+plots & List of plots, with the keys below \\
+image\_size & Width and height in pixels \\
+deformation\_scale & \texttt{"auto"} or a number \\
+\midrule
+name & Name of the plot in the report and in the file names \\
+variable & Field output, for example \texttt{S}, \texttt{U} or \texttt{PEEQ} \\
+invariant & \texttt{mises}, \texttt{magnitude}, \texttt{max\_principal}, \texttt{mid\_principal},
+            \texttt{min\_principal}, \texttt{tresca}, \texttt{pressure},
+            \texttt{third\_invariant} \\
+component & For example \texttt{S11} or \texttt{U2}, instead of an invariant \\
+position & Output position, if the default one is not right \\
+min, max & Contour limits; automatic if left out \\
+cut & Plane cut: \texttt{axis} and \texttt{position} \\
+isosurface & Threshold: only what lies above it is shown \\
+\bottomrule
+\end{longtable}
+
+\section*{Appendix B - Workflow Overview}
+
+\begin{center}
+\begin{tikzpicture}[
+    node distance=0.55cm,
+    box/.style={rectangle, minimum width=6cm, minimum height=0.8cm, draw=black, fill=gray!10},
+    end/.style={box, rounded corners=8pt, fill=blue!10},
+    every path/.style={-{Stealth}, thick}]
+\node (start) [end] {JSON configuration};
+\node (check) [box, below=of start] {Check settings and open the odb};
+\node (select) [box, below=of check] {Find steps, frames and regions};
+\node (loop) [box, below=of select] {For each frame, region and plot};
+\node (numbers) [box, below left=0.9cm and -2.6cm of loop] {Find minimum and maximum};
+\node (images) [box, below right=0.9cm and -2.6cm of loop] {Save one image per view};
+\node (report) [end, below=2.6cm of loop] {HTML report, CSV and JSON};
+\draw (start) -- (check);
+\draw (check) -- (select);
+\draw (select) -- (loop);
+\draw (loop) -- (numbers);
+\draw (loop) -- (images);
+\draw (numbers) -- (report);
+\draw (images) -- (report);
+\end{tikzpicture}
+\end{center}
+
+\vfill
+\small\noindent Abaqus is a trademark of Dassault Syst\`emes. This project is independent and not
+affiliated with or endorsed by Dassault Syst\`emes.
+
+\end{document}

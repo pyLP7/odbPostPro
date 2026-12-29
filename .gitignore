@@ -1,0 +1,23 @@
+__pycache__/
+*.pyc
+.venv/
+docs/sample_report/
+examples/results_*/
+results/
+# Abaqus files: results are large and often confidential
+*.odb
+*.inp
+*.cae
+*.jnl
+*.rpy*
+*.dat
+*.msg
+*.sta
+*.com
+*.prt
+*.lck
+*.sim
+*.log
+*.aux
+*.out
+*.toc
